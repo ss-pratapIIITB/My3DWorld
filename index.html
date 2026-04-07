@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Toddler's World</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { overflow: hidden; background: #87CEEB; }
+    canvas { display: block; }
+    #info {
+      position: fixed; top: 16px; left: 50%; transform: translateX(-50%);
+      background: rgba(255,255,255,0.75); border-radius: 20px;
+      padding: 8px 20px; font-family: 'Segoe UI', sans-serif;
+      font-size: 14px; color: #555; pointer-events: none;
+      backdrop-filter: blur(6px);
+    }
+  </style>
+</head>
+<body>
+<div id="info">🌸 Toddler's World — watch the little one explore!</div>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+// ─── RENDERER ───────────────────────────────────────────────────────────────
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+document.body.appendChild(renderer.domElement);
+
+// ─── SCENE ──────────────────────────────────────────────────────────────────
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xAEDFF7);
+scene.fog = new THREE.FogExp2(0xAEDFF7, 0.025);
+
+// ─── CAMERA ─────────────────────────────────────────────────────────────────
+const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 200);
+camera.position.set(0, 3.5, 7);
+
+// ─── LIGHTS ─────────────────────────────────────────────────────────────────
+const ambient = new THREE.AmbientLight(0xfff4e0, 0.55);
+scene.add(ambient);
+
+const sun = new THREE.DirectionalLight(0xFFEDD8, 1.4);
+sun.position.set(12, 22, 10);
+sun.castShadow = true;
+sun.shadow.mapSize.setScalar(2048);
+sun.shadow.camera.near = 1;
+sun.shadow.camera.far = 80;
+sun.shadow.camera.left = sun.shadow.camera.bottom = -25;
+sun.shadow.camera.right = sun.shadow.camera.top = 25;
+sun.shadow.bias = -0.001;
+scene.add(sun);
+
+const fill = new THREE.HemisphereLight(0x87CEEB, 0x90EE90, 0.4);
+scene.add(fill);
+
+// ─── GROUND ─────────────────────────────────────────────────────────────────
+const groundGeo = new THREE.PlaneGeometry(80, 80, 60, 60);
+// Subtle undulation
+const posArr = groundGeo.attributes.position.array;
+for (let i = 0; i < posArr.length; i += 3) {
+  const x = posArr[i], z = posArr[i + 1];
+  posArr[i + 2] = (Math.sin(x * 0.3) * Math.cos(z * 0.25) * 0.08);
+}
+groundGeo.computeVertexNormals();
+
+const groundMat = new THREE.MeshLambertMaterial({ color: 0x7EC850 });
+const ground = new THREE.Mesh(groundGeo, groundMat);
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// Soft grid overlay
+const grid = new THREE.GridHelper(80, 80, 0x5aaa30, 0x5aaa30);
+grid.material.opacity = 0.18;
+grid.material.transparent = true;
+scene.add(grid);
+
+// ─── DECORATIONS ────────────────────────────────────────────────────────────
+function makeFlower(x, z, color) {
+  const g = new THREE.Group();
+  // Stem
+  const stemM = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.015, 0.015, 0.25, 8),
+    new THREE.MeshLambertMaterial({ color: 0x3a8c3a })
+  );
+  stemM.position.y = 0.125;
+  g.add(stemM);
+  // Petals
+  for (let i = 0; i < 5; i++) {
+    const petal = new THREE.Mesh(
+      new THREE.SphereGeometry(0.06, 8, 8),
+      new THREE.MeshLambertMaterial({ color })
+    );
+    const a = (i / 5) * Math.PI * 2;
+    petal.position.set(Math.cos(a) * 0.08, 0.27, Math.sin(a) * 0.08);
+    petal.scale.set(1, 0.5, 1);
+    g.add(petal);
+  }
+  // Center
+  const center = new THREE.Mesh(
+    new THREE.SphereGeometry(0.05, 8, 8),
+    new THREE.MeshLambertMaterial({ color: 0xFFE44B })
+  );
+  center.position.y = 0.28;
+  g.add(center);
+  g.position.set(x, 0, z);
+  scene.add(g);
+}
+
+const flowerColors = [0xFF69B4, 0xFF8C69, 0xDA70D6, 0xFF6EB4, 0xFFB6C1, 0xFF4500];
+for (let i = 0; i < 60; i++) {
+  const a = Math.random() * Math.PI * 2;
+  const r = 3 + Math.random() * 17;
+  makeFlower(Math.cos(a) * r, Math.sin(a) * r, flowerColors[Math.floor(Math.random() * flowerColors.length)]);
+}
+
+// ─── MATERIALS ───────────────────────────────────────────────────────────────
+const M = (color, opts = {}) => new THREE.MeshToonMaterial({ color, ...opts });
+const skin   = M(0xFFD0A8);
+const hair   = M(0x2A1A08);
+const pink   = M(0xFF8FB1);   // top / dress
+const blue   = M(0x89C4E1);   // leggings
+const white  = M(0xFFFAF5);
+const pupil  = M(0x1a1020);
+const iris   = M(0x4B3020);
+const cheek  = M(0xFF9BAA, { transparent: true, opacity: 0.65 });
+const mouth  = M(0xE8525A);
+const shoe   = M(0xFFFAF5);
+const shoeR  = M(0xFF8FB1);
+const ribbon = M(0xFF2288);
+
+// ─── TODDLER ────────────────────────────────────────────────────────────────
+class Toddler {
+  constructor() {
+    this.root = new THREE.Group();
+    scene.add(this.root);
+
+    this.pos          = new THREE.Vector3(0, 0, 0);
+    this.yVel         = 0;
+    this.angle        = 0;
+    this.targetAngle  = 0;
+    this.walkT        = 0;
+    this.dirTimer     = 0;
+    this.dirInterval  = 2.0 + Math.random() * 3.0;
+    this.speed        = 1.0;
+    this.onGround     = true;
+    // Excitement burst state
+    this.exciteTimer  = 0;
+    this.exciteDur    = 0;
+    this.wobbleSeed   = Math.random() * 100;
+
+    this._build();
+  }
+
+  _build() {
+    // ── BODY ROOT (carries everything, bobs up/down) ──
+    this.body = new THREE.Group();
+    this.root.add(this.body);
+
+    // ── TORSO ──
+    this.torso = new THREE.Group();
+    this.torso.position.y = 0.50;
+    this.body.add(this.torso);
+
+    // Dress bodice (slightly flared capsule)
+    const torsoM = new THREE.Mesh(new THREE.CapsuleGeometry(0.182, 0.18, 8, 16), pink);
+    torsoM.castShadow = true;
+    this.torso.add(torsoM);
+
+    // Baby tummy bulge
+    const tummy = new THREE.Mesh(new THREE.SphereGeometry(0.155, 16, 16), pink);
+    tummy.position.set(0, -0.06, 0.10);
+    tummy.scale.set(1, 1.1, 0.70);
+    tummy.castShadow = true;
+    this.torso.add(tummy);
+
+    // A-line dress skirt (flares wide, covers hips)
+    const skirt = new THREE.Mesh(new THREE.ConeGeometry(0.30, 0.24, 18), pink);
+    skirt.position.y = -0.23;
+    skirt.castShadow = true;
+    this.torso.add(skirt);
+
+    // Skirt hem ruffle
+    const ruffle = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.025, 8, 24), M(0xFF5FA0));
+    ruffle.rotation.x = Math.PI / 2;
+    ruffle.position.y = -0.345;
+    this.torso.add(ruffle);
+
+    // Collar bow
+    const bowL = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), ribbon);
+    bowL.position.set(-0.05, 0.13, 0.15);
+    bowL.scale.set(1.6, 0.55, 0.5);
+    this.torso.add(bowL);
+    const bowR = bowL.clone();
+    bowR.position.x = 0.05;
+    this.torso.add(bowR);
+    const bowC = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), M(0xFF2288));
+    bowC.position.set(0, 0.13, 0.17);
+    this.torso.add(bowC);
+
+    // Neck
+    const neckM = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.088, 0.09, 16), skin);
+    neckM.position.y = 0.80;
+    neckM.castShadow = true;
+    this.body.add(neckM);
+
+    // ── HEAD (larger — toddler proportions ~3.5 heads tall) ──
+    this.head = new THREE.Group();
+    this.head.position.y = 0.955;
+    this.body.add(this.head);
+
+    // Skull — big round baby head
+    const skull = new THREE.Mesh(new THREE.SphereGeometry(0.232, 32, 32), skin);
+    skull.scale.set(1, 0.96, 1);
+    skull.castShadow = true;
+    this.head.add(skull);
+
+    // ── Hair ──
+    const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.240, 32, 32), hair);
+    hairCap.scale.set(1, 0.52, 1);
+    hairCap.position.y = 0.10;
+    this.head.add(hairCap);
+
+    // Front bang (sweeps across forehead)
+    const bang = new THREE.Mesh(new THREE.SphereGeometry(0.155, 16, 16), hair);
+    bang.position.set(0, 0.07, 0.16);
+    bang.scale.set(1.2, 0.40, 0.58);
+    this.head.add(bang);
+
+    // ── Pigtails (stored for animation) ──
+    this.pigtails = [];
+    for (const sx of [-1, 1]) {
+      const ptg = new THREE.Group();
+      ptg.position.set(sx * 0.21, 0.10, 0.01);
+      this.head.add(ptg);
+      this.pigtails.push(ptg);
+
+      // Base puff
+      const puff = new THREE.Mesh(new THREE.SphereGeometry(0.068, 14, 14), hair);
+      ptg.add(puff);
+
+      // Tail strand draping down-outward
+      const tail = new THREE.Mesh(new THREE.CapsuleGeometry(0.030, 0.11, 4, 8), hair);
+      tail.position.set(sx * 0.03, -0.10, 0);
+      tail.rotation.z = sx * 0.35;
+      ptg.add(tail);
+
+      // Tail tip curl
+      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.034, 10, 10), hair);
+      tip.position.set(sx * 0.06, -0.175, 0);
+      ptg.add(tip);
+
+      // Scrunchie / ribbon
+      const sc = new THREE.Mesh(new THREE.TorusGeometry(0.038, 0.016, 8, 16), ribbon);
+      sc.rotation.x = Math.PI / 2;
+      ptg.add(sc);
+    }
+
+    // ── Eyes ──
+    for (const sx of [-1, 1]) {
+      const eg = new THREE.Group();
+      eg.position.set(sx * 0.093, 0.045, 0.203);
+      this.head.add(eg);
+
+      // White sclera
+      const ew = new THREE.Mesh(new THREE.SphereGeometry(0.058, 20, 20), white);
+      ew.scale.set(1, 1.18, 0.52);
+      eg.add(ew);
+      // Iris
+      const ei = new THREE.Mesh(new THREE.SphereGeometry(0.042, 16, 16), iris);
+      ei.position.z = 0.010;
+      ei.scale.set(1, 1.12, 0.48);
+      eg.add(ei);
+      // Pupil
+      const ep = new THREE.Mesh(new THREE.SphereGeometry(0.026, 16, 16), pupil);
+      ep.position.z = 0.016;
+      ep.scale.set(1, 1, 0.48);
+      eg.add(ep);
+      // Catchlight
+      const eh = new THREE.Mesh(new THREE.SphereGeometry(0.011, 8, 8), white);
+      eh.position.set(0.015, 0.022, 0.024);
+      eg.add(eh);
+      // Upper eyelash ridge
+      const el = new THREE.Mesh(new THREE.SphereGeometry(0.065, 16, 8), hair);
+      el.position.y = 0.040;
+      el.scale.set(1.05, 0.20, 0.28);
+      eg.add(el);
+    }
+
+    // ── Nose (button) ──
+    const noseM = new THREE.Mesh(new THREE.SphereGeometry(0.026, 8, 8), M(0xFFBB99));
+    noseM.position.set(0, -0.038, 0.226);
+    this.head.add(noseM);
+
+    // ── Mouth (toothy grin) ──
+    const mouthM = new THREE.Mesh(new THREE.SphereGeometry(0.040, 8, 8), mouth);
+    mouthM.position.set(0, -0.110, 0.218);
+    mouthM.scale.set(1.7, 0.42, 0.42);
+    this.head.add(mouthM);
+    // Tiny tooth hint
+    const tooth = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.018, 0.01), white);
+    tooth.position.set(0, -0.106, 0.228);
+    this.head.add(tooth);
+    // Dimples
+    for (const sx of [-1, 1]) {
+      const d = new THREE.Mesh(new THREE.SphereGeometry(0.013, 8, 8),
+        M(0xFFAAA0, { transparent: true, opacity: 0.6 }));
+      d.position.set(sx * 0.078, -0.106, 0.217);
+      this.head.add(d);
+    }
+
+    // ── Chubby cheeks ──
+    for (const sx of [-1, 1]) {
+      const ck = new THREE.Mesh(new THREE.SphereGeometry(0.080, 16, 16), cheek);
+      ck.position.set(sx * 0.150, -0.028, 0.170);
+      ck.scale.set(1, 0.48, 0.32);
+      this.head.add(ck);
+    }
+
+    // ── Ears ──
+    for (const sx of [-1, 1]) {
+      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.065, 16, 16), skin);
+      ear.position.set(sx * 0.228, 0.010, 0);
+      ear.scale.set(0.42, 0.62, 0.42);
+      this.head.add(ear);
+    }
+
+    // ── HIPS (diaper-bulge, mostly hidden by skirt) ──
+    this.hips = new THREE.Group();
+    this.hips.position.y = 0.30;
+    this.body.add(this.hips);
+
+    const hipM = new THREE.Mesh(new THREE.SphereGeometry(0.200, 16, 16), blue);
+    hipM.scale.set(1.15, 0.60, 1.0);
+    hipM.castShadow = true;
+    this.hips.add(hipM);
+
+    // ── ARMS (start held wide — toddler balance pose) ──
+    this.leftArm  = this._makeArm(-1);
+    this.rightArm = this._makeArm( 1);
+    this.leftArm.position.set(-0.22, 0.64, 0);
+    this.rightArm.position.set( 0.22, 0.64, 0);
+    this.body.add(this.leftArm);
+    this.body.add(this.rightArm);
+
+    // ── LEGS ──
+    this.leftLeg  = this._makeLeg(-1);
+    this.rightLeg = this._makeLeg( 1);
+    this.leftLeg.position.set(-0.105, 0.28, 0);
+    this.rightLeg.position.set( 0.105, 0.28, 0);
+    this.body.add(this.leftLeg);
+    this.body.add(this.rightLeg);
+  }
+
+  _makeArm(side) {
+    const ag = new THREE.Group();
+
+    // Shoulder cap
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.072, 16, 16), pink);
+    cap.castShadow = true;
+    ag.add(cap);
+
+    ag.pivot = new THREE.Group();
+    ag.add(ag.pivot);
+
+    // Upper arm (chubby)
+    const ua = new THREE.Mesh(new THREE.CapsuleGeometry(0.058, 0.15, 8, 16), skin);
+    ua.position.y = -0.095;
+    ua.castShadow = true;
+    ag.pivot.add(ua);
+
+    // Elbow
+    ag.elbow = new THREE.Group();
+    ag.elbow.position.y = -0.21;
+    ag.pivot.add(ag.elbow);
+
+    // Forearm
+    const fa = new THREE.Mesh(new THREE.CapsuleGeometry(0.048, 0.12, 8, 16), skin);
+    fa.position.y = -0.075;
+    fa.castShadow = true;
+    ag.elbow.add(fa);
+
+    // Chubby hand with finger bumps
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.058, 16, 16), skin);
+    hand.position.y = -0.165;
+    hand.scale.set(1.05, 0.75, 0.92);
+    hand.castShadow = true;
+    ag.elbow.add(hand);
+
+    // Knuckle dimple suggestion
+    for (let i = 0; i < 3; i++) {
+      const k = new THREE.Mesh(new THREE.SphereGeometry(0.014, 6, 6), M(0xFFBB99));
+      k.position.set((i - 1) * 0.022, -0.155, 0.048);
+      ag.elbow.add(k);
+    }
+
+    return ag;
+  }
+
+  _makeLeg(side) {
+    const lg = new THREE.Group();
+
+    lg.pivot = new THREE.Group();
+    lg.add(lg.pivot);
+
+    // Chubby thigh
+    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.088, 0.15, 8, 16), blue);
+    thigh.position.y = -0.090;
+    thigh.castShadow = true;
+    lg.pivot.add(thigh);
+
+    lg.knee = new THREE.Group();
+    lg.knee.position.y = -0.200;
+    lg.pivot.add(lg.knee);
+
+    // Calf
+    const calf = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.13, 8, 16), skin);
+    calf.position.y = -0.080;
+    calf.castShadow = true;
+    lg.knee.add(calf);
+
+    // Ankle
+    const ankle = new THREE.Mesh(new THREE.SphereGeometry(0.062, 12, 12), skin);
+    ankle.position.y = -0.170;
+    lg.knee.add(ankle);
+
+    // Sock
+    const sock = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.060, 0.055, 12), white);
+    sock.position.y = -0.162;
+    lg.knee.add(sock);
+
+    // Shoe body (rounded Mary Jane style)
+    const shoeB = new THREE.Mesh(new THREE.CapsuleGeometry(0.058, 0.115, 8, 8), shoe);
+    shoeB.rotation.x = Math.PI / 2;
+    shoeB.position.set(side * 0.008, -0.198, 0.040);
+    shoeB.castShadow = true;
+    lg.knee.add(shoeB);
+
+    // Toe cap
+    const toeCap = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 12), shoeR);
+    toeCap.position.set(side * 0.008, -0.198, 0.082);
+    toeCap.scale.set(0.88, 0.52, 0.52);
+    lg.knee.add(toeCap);
+
+    // Strap
+    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.018, 0.01), M(0xDDDDDD));
+    strap.position.set(side * 0.008, -0.183, 0.048);
+    lg.knee.add(strap);
+
+    return lg;
+  }
+
+  _groundHeight(x, z) {
+    return Math.sin(x * 0.3) * Math.cos(z * 0.25) * 0.08;
+  }
+
+  update(dt) {
+    this.walkT    += dt;
+    this.dirTimer += dt;
+    this.exciteTimer = Math.max(0, this.exciteTimer - dt);
+
+    // ── Direction change ─────────────────────────────────────────────────
+    if (this.dirTimer >= this.dirInterval) {
+      this.dirTimer    = 0;
+      this.dirInterval = 1.8 + Math.random() * 3.2;
+      this.targetAngle = Math.random() * Math.PI * 2;
+
+      // Occasionally burst into an excited toddle
+      if (Math.random() < 0.35) {
+        this.exciteTimer = 1.2 + Math.random() * 1.0;
+        this.speed = 1.7;
+      } else {
+        this.speed = 0.9 + Math.random() * 0.3;
+      }
+    }
+    if (this.exciteTimer <= 0) this.speed = 0.95;
+
+    // Smooth turn (toddlers turn a bit jerkily)
+    let da = this.targetAngle - this.angle;
+    da = ((da + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+    this.angle += da * Math.min(dt * 2.4, 1);
+
+    // Boundary
+    const BOUND = 16;
+    if (Math.abs(this.pos.x) > BOUND || Math.abs(this.pos.z) > BOUND) {
+      this.targetAngle = Math.atan2(-this.pos.x, -this.pos.z);
+    }
+
+    // Movement
+    this.pos.x += Math.sin(this.angle) * this.speed * dt;
+    this.pos.z += Math.cos(this.angle) * this.speed * dt;
+    this.pos.x = Math.max(-BOUND, Math.min(BOUND, this.pos.x));
+    this.pos.z = Math.max(-BOUND, Math.min(BOUND, this.pos.z));
+
+    // Physics
+    const gh = this._groundHeight(this.pos.x, this.pos.z);
+    if (!this.onGround) {
+      this.yVel += -9.8 * dt;
+      this.pos.y += this.yVel * dt;
+    }
+    if (this.pos.y <= gh) {
+      this.pos.y   = gh;
+      this.yVel    = 0;
+      this.onGround = true;
+    }
+
+    this.root.position.copy(this.pos);
+    this.root.rotation.y = this.angle;
+
+    // ── Walk animation ───────────────────────────────────────────────────
+    // Faster step cadence when excited, slower when meandering
+    const f = this.speed > 1.2 ? 3.8 : 3.1;
+
+    // Raw sine → tanh-shaped for snappy toddler "plod" (less smooth, more deliberate)
+    const rawSw = Math.sin(this.walkT * f);
+    const sw    = Math.tanh(rawSw * 2.0) * 0.88;   // snap!
+    const cw    = Math.cos(this.walkT * f);
+
+    // ── Vertical bounce ──────────────────────────────────────────────────
+    // sin² peaks at every step plant — toddlers spring up on each foot
+    const stepBounce = Math.pow(Math.sin(this.walkT * f), 2);
+    this.body.position.y = stepBounce * 0.068;
+
+    // Slight forward lean (toddlers pitch forward into gravity)
+    this.body.rotation.x = -0.11;
+
+    // Side sway: lean toward planted foot
+    // Low-freq tipsy wobble layered on top for instability
+    const tipsy = Math.sin(this.walkT * 0.85 + this.wobbleSeed)
+                * Math.sin(this.walkT * 1.60 + this.wobbleSeed * 0.7) * 0.045;
+    this.body.rotation.z = cw * 0.10 + tipsy;
+
+    // Hip waddle — lateral shift left/right each step
+    this.hips.position.x = cw * 0.068;
+
+    // ── Legs ────────────────────────────────────────────────────────────
+    const legAmp = 0.52;
+    this.leftLeg.pivot.rotation.x  =  sw * legAmp;
+    this.rightLeg.pivot.rotation.x = -sw * legAmp;
+
+    // Knee lifts HIGH on the forward swing, straightens on back swing
+    this.leftLeg.knee.rotation.x  = Math.max(0, -sw) * 0.65 + 0.12;
+    this.rightLeg.knee.rotation.x = Math.max(0,  sw) * 0.65 + 0.12;
+
+    // ── Arms — WIDE, raised for balance ─────────────────────────────────
+    // Toddlers hold arms out like little wings
+    const armSwing = 0.20;
+    this.leftArm.pivot.rotation.x  = -sw * armSwing - 0.08;
+    this.rightArm.pivot.rotation.x =  sw * armSwing - 0.08;
+
+    // Wide outward angle + gentle float up and down
+    this.leftArm.pivot.rotation.z  =  0.62 + cw * 0.10;
+    this.rightArm.pivot.rotation.z = -0.62 - cw * 0.10;
+
+    // Elbow hangs naturally bent
+    this.leftArm.elbow.rotation.x  = 0.28 + Math.max(0, -sw) * 0.14;
+    this.rightArm.elbow.rotation.x = 0.28 + Math.max(0,  sw) * 0.14;
+
+    // ── Pigtails — bounce with inertia ───────────────────────────────────
+    const ptailSwing = Math.sin(this.walkT * f * 0.5 + 0.5) * 0.28;
+    this.pigtails[0].rotation.z =  ptailSwing;
+    this.pigtails[1].rotation.z = -ptailSwing;
+    // Also sway backward slightly when moving forward
+    this.pigtails[0].rotation.x = this.pigtails[1].rotation.x
+      = Math.sin(this.walkT * f + Math.PI) * 0.12 + 0.08;
+
+    // ── Head — wobbly & curious ───────────────────────────────────────────
+    // Looks side to side, bobs, tilts slightly with body sway
+    this.head.rotation.y = Math.sin(this.walkT * 0.9)  * 0.16;
+    this.head.rotation.x = -0.06 + Math.abs(sw) * 0.05;
+    this.head.rotation.z = Math.sin(this.walkT * 1.50) * 0.06;
+  }
+}
+
+// ─── INSTANTIATE ────────────────────────────────────────────────────────────
+const toddler = new Toddler();
+
+// ─── CAMERA FOLLOW ──────────────────────────────────────────────────────────
+const camOffset   = new THREE.Vector3(0, 3.2, 6.5);
+const camTarget   = new THREE.Vector3();
+const camSmooth   = new THREE.Vector3();
+
+// ─── RESIZE ─────────────────────────────────────────────────────────────────
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// ─── LOOP ────────────────────────────────────────────────────────────────────
+const clock = new THREE.Clock();
+(function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+
+  toddler.update(dt);
+
+  // Smooth camera follow
+  const desired = toddler.pos.clone().add(camOffset);
+  camera.position.lerp(desired, 0.06);
+  camTarget.copy(toddler.pos).add(new THREE.Vector3(0, 0.9, 0));
+  camera.lookAt(camTarget);
+
+  renderer.render(scene, camera);
+})();
+</script>
+</body>
+</html>
